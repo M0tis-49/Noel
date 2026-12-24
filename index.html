@@ -243,6 +243,12 @@
       .hud { inset: 8px; }
       .badge { padding: 6px 9px; font-size: .76rem; }
       .instructions { gap: 5px 12px; font-size: .73rem; }
+      .overlay { overflow-y: auto; padding: 10px; }
+      .dialog { padding: 12px; }
+      .snow-icon { width: 26px; height: 26px; margin-bottom: 2px; }
+      .dialog h2 { margin-bottom: 6px; font-size: clamp(1.35rem, 5vw, 1.8rem); }
+      .dialog p { margin-bottom: 10px; font-size: .9rem; line-height: 1.3; }
+      .primary { min-height: 44px; }
     }
 
     @media (max-width: 420px) {
@@ -263,6 +269,20 @@
       .topbar { margin-bottom: 6px; }
       .eyebrow, .top-hint, .instructions { display: none; }
       h1 { font-size: 1.1rem; }
+      .site-footer { display: none; }
+      .game-frame { width: fit-content; max-width: 100%; margin-inline: auto; }
+      canvas {
+        width: auto;
+        height: min(56.25vw, calc(100vh - 120px));
+        height: min(56.25vw, calc(100svh - 120px));
+        max-width: 100%;
+      }
+      .overlay { padding: 6px; }
+      .dialog { padding: 8px 12px; }
+      .snow-icon { width: 20px; height: 20px; margin-bottom: 0; }
+      .dialog h2 { margin-bottom: 4px; font-size: 1.2rem; }
+      .dialog p { margin-bottom: 6px; font-size: .8rem; line-height: 1.2; }
+      .primary { min-height: 38px; }
       .touch-controls { margin-top: 6px; }
       .touch-controls button { width: 52px; height: 42px; }
       .site-footer { margin-top: 8px; }
