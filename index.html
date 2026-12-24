@@ -399,6 +399,7 @@
       const JUMP_HOLD_STRENGTH = 0.28;
       const PLAYER_STAND_HEIGHT = 42;
       const PLAYER_CROUCH_HEIGHT = 25;
+      const PLAYER_CROUCH_TRANSITION_FRAMES = 8;
       const keys = { left: false, right: false, jump: false, jumpPressed: false, crouch: false };
       const platforms = [];
       const groundGaps = [];
@@ -406,7 +407,8 @@
       const hazards = [];
       const player = {
         x: 60, y: 410, w: 30, h: PLAYER_STAND_HEIGHT, vx: 0, vy: 0,
-        grounded: false, standingOn: null, invulnerable: 0, jumpHoldRemaining: 0, facing: 1, crouching: false
+        grounded: false, standingOn: null, invulnerable: 0, jumpHoldRemaining: 0, facing: 1,
+        crouching: false, crouchTransitionRemaining: 0
       };
       const levelLabel = document.querySelector("#level-label");
       const scenery = Array.from({ length: 60 }, (_, i) => ({
@@ -585,6 +587,7 @@
         player.standingOn = null;
         player.facing = 1;
         player.crouching = false;
+        player.crouchTransitionRemaining = 0;
         player.h = PLAYER_STAND_HEIGHT;
         keys.left = false;
         keys.right = false;
@@ -660,6 +663,7 @@
         player.grounded = false;
         player.standingOn = null;
         player.crouching = false;
+        player.crouchTransitionRemaining = 0;
         player.h = PLAYER_STAND_HEIGHT;
         keys.crouch = false;
         player.facing = 1;
@@ -710,10 +714,12 @@
           player.x += player.standingOn.dx || 0;
           player.y += player.standingOn.dy || 0;
         }
+        player.crouchTransitionRemaining = Math.max(0, player.crouchTransitionRemaining - step);
         const shouldCrouch = keys.crouch && player.grounded && !keys.jumpPressed;
         if (shouldCrouch !== player.crouching) {
           const previousHeight = player.h;
           player.crouching = shouldCrouch;
+          player.crouchTransitionRemaining = player.crouching ? PLAYER_CROUCH_TRANSITION_FRAMES : 0;
           player.h = player.crouching ? PLAYER_CROUCH_HEIGHT : PLAYER_STAND_HEIGHT;
           player.y += previousHeight - player.h;
         }
@@ -1003,7 +1009,7 @@
         const x = player.x;
         const y = player.y;
         const sprite = player.crouching
-          ? playerSprites.crouch[Math.floor(time / 220) % playerSprites.crouch.length]
+          ? playerSprites.crouch[player.crouchTransitionRemaining > 0 ? 0 : 1]
           : !player.grounded
             ? playerSprites.jump[Math.floor(time / 180) % playerSprites.jump.length]
             : Math.abs(player.vx) > 0.2
