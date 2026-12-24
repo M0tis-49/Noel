@@ -105,6 +105,8 @@
       font-size: .88rem;
     }
 
+    .boost-badge { border-color: currentColor; }
+
     .life-icons {
       display: flex;
       align-items: center;
@@ -341,6 +343,7 @@
             <img src="COEUR%231.png" alt="" class="life-icon">
             <img src="COEUR%231.png" alt="" class="life-icon">
           </span>
+          <span class="badge boost-badge" id="boost-status" hidden></span>
         </div>
         <span class="badge" id="level-label">Niveau 1 / 25</span>
       </div>
@@ -350,7 +353,7 @@
             <path d="M18 3v30M5 10.5l26 15M5 25.5l26-15M14 7l4 4 4-4M14 29l4-4 4 4M6 15l5-1 1-5M30 21l-5 1-1 5M6 21l5 1 1 5M30 15l-5-1-1-5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-width="1.7"/>
           </svg>
           <h2 id="dialog-title">Le grand réveillon</h2>
-          <p id="dialog-copy">Les cadeaux sont éparpillés dans la forêt. Ramasse-les, saute par-dessus les trous et rejoins le chalet.</p>
+          <p id="dialog-copy">Les cadeaux sont éparpillés dans la forêt. Ramasse-les, saute par-dessus les trous et rejoins le chalet. Le cadeau jaune rare cache un pouvoir temporaire !</p>
           <button class="primary" id="start-button" type="button">Jouer</button>
         </div>
       </div>
@@ -409,6 +412,7 @@
       const giftCount = document.querySelector("#gift-count");
       const livesCount = document.querySelector("#lives-count");
       const lifeIcons = [...livesCount.querySelectorAll(".life-icon")];
+      const boostStatus = document.querySelector("#boost-status");
       const musicStatus = document.querySelector("#music-status");
       const backgroundMusic = document.querySelector("#background-music");
       const giftImages = ["kdo_vert.png", "kdo_rouge.png", "kdo_bleu.png"].map((source) => {
@@ -416,6 +420,8 @@
         image.src = source;
         return image;
       });
+      const powerGiftImage = new Image();
+      powerGiftImage.src = "kdo_jaune.png";
       const enemyImage = new Image();
       enemyImage.src = "MECHANT_LUTTIN.png";
       const loadPlayerSprite = (source) => {
@@ -469,6 +475,18 @@
       const PLAYER_CROUCH_HEIGHT = 25;
       const PLAYER_FOOT_WIDTH = 18;
       const PLAYER_CROUCH_TRANSITION_FRAMES = 8;
+      const POWER_GIFT_CHANCE = 0.01;
+      const BOOST_DURATION_FRAMES = 600;
+      const MAGNET_RADIUS = 300;
+      const MAGNET_PULL_SPEED = 7;
+      const BOOST_TYPES = [
+        { id: "magnet", label: "Aimant", color: "#38dce8" },
+        { id: "freeze", label: "Gel", color: "#8de8ff" },
+        { id: "speed", label: "Vitesse", color: "#ff9348" },
+        { id: "jump", label: "Super saut", color: "#f6d64a" },
+        { id: "shield", label: "Bouclier", color: "#ff70a6" },
+        { id: "feather", label: "Plume", color: "#bd8bff" }
+      ];
       const keys = { left: false, right: false, jump: false, jumpPressed: false, crouch: false };
       const platforms = [];
       const groundGaps = [];
@@ -477,8 +495,9 @@
       const player = {
         x: 60, y: 410, w: 30, h: PLAYER_STAND_HEIGHT, vx: 0, vy: 0,
         grounded: false, standingOn: null, invulnerable: 0, jumpHoldRemaining: 0, facing: 1,
-        crouching: false, crouchTransitionRemaining: 0
+        crouching: false, crouchTransitionRemaining: 0, boost: null, boostTimer: 0
       };
+      const tintedPlayerSpriteCache = new WeakMap();
       const levelLabel = document.querySelector("#level-label");
       const scenery = Array.from({ length: 60 }, (_, i) => ({
         x: (i * 197 + 47) % WORLD_WIDTH,
@@ -493,6 +512,7 @@
       let lives = 3;
       let collected = 0;
       let lastTime = 0;
+      let lastBoostStatusText = "";
       let musicFailureReported = false;
 
       function reportMusicError(error) {
@@ -525,6 +545,7 @@
       }
 
       giftImages.forEach(redrawWhenReady);
+      redrawWhenReady(powerGiftImage);
       redrawWhenReady(enemyImage);
       redrawWhenReady(backgroundImage);
       redrawWhenReady(platformStartImage);
@@ -636,12 +657,14 @@
       }
 
       function addGift(x, y, variant, platform = null) {
+        const powerup = Math.random() < POWER_GIFT_CHANCE;
         gifts.push({
           x,
           y,
           found: false,
-          image: giftImages[(variant + levelNumber - 1) % giftImages.length],
-          platform
+          image: powerup ? powerGiftImage : giftImages[(variant + levelNumber - 1) % giftImages.length],
+          platform,
+          powerup
         });
       }
 
@@ -657,6 +680,8 @@
         player.facing = 1;
         player.crouching = false;
         player.crouchTransitionRemaining = 0;
+        player.boost = null;
+        player.boostTimer = 0;
         player.h = PLAYER_STAND_HEIGHT;
         keys.left = false;
         keys.right = false;
@@ -681,6 +706,24 @@
         lifeIcons.forEach((icon, index) => {
           icon.src = index < lives ? "COEUR%231.png" : "COEUR%232.png";
         });
+        updateBoostHud();
+      }
+
+      function updateBoostHud() {
+        if (!player.boost || player.boostTimer <= 0) {
+          if (lastBoostStatusText) {
+            boostStatus.hidden = true;
+            boostStatus.textContent = "";
+            lastBoostStatusText = "";
+          }
+          return;
+        }
+        const statusText = `${player.boost.label} · ${Math.ceil(player.boostTimer / 60)} s`;
+        if (statusText === lastBoostStatusText) return;
+        lastBoostStatusText = statusText;
+        boostStatus.textContent = statusText;
+        boostStatus.style.color = player.boost.color;
+        boostStatus.hidden = false;
       }
 
       function showOverlay(heading, message, buttonText) {
@@ -716,6 +759,8 @@
       function loseLife(ignoreInvulnerability = false) {
         if (player.invulnerable > 0 && !ignoreInvulnerability) return;
         lives -= 1;
+        player.boost = null;
+        player.boostTimer = 0;
         updateHud();
         if (lives <= 0) {
           state = "over";
@@ -786,6 +831,11 @@
 
       function update(dt) {
         const step = Math.min(dt / 16.67, 2);
+        if (player.boostTimer > 0) {
+          player.boostTimer = Math.max(0, player.boostTimer - step);
+          if (player.boostTimer === 0) player.boost = null;
+          updateBoostHud();
+        }
         updatePlatforms(step);
         if (player.grounded && player.standingOn && player.standingOn.active !== false) {
           player.x += player.standingOn.dx || 0;
@@ -800,7 +850,8 @@
           player.h = player.crouching ? PLAYER_CROUCH_HEIGHT : PLAYER_STAND_HEIGHT;
           player.y += previousHeight - player.h;
         }
-        const speed = player.crouching ? 1.9 : 3.8;
+        const speedBoost = player.boost && player.boost.id === "speed" ? 1.5 : 1;
+        const speed = (player.crouching ? 1.9 : 3.8) * speedBoost;
         const previousBottom = player.y + player.h;
         const onIce = player.grounded && player.standingOn &&
           player.standingOn.active !== false && player.standingOn.type === "ice";
@@ -814,13 +865,15 @@
 
         if (keys.jumpPressed) {
           if (player.grounded) {
-            player.vy = -9.8;
+            player.vy = player.boost && player.boost.id === "jump" ? -12 : -9.8;
             player.grounded = false;
             player.jumpHoldRemaining = JUMP_HOLD_FRAMES;
           }
           keys.jumpPressed = false;
         }
-        player.vy = Math.min(player.vy + GRAVITY * step, 14);
+        const featherActive = player.boost && player.boost.id === "feather" && player.vy > 0;
+        const gravity = featherActive ? GRAVITY * 0.25 : GRAVITY;
+        player.vy = Math.min(player.vy + gravity * step, featherActive ? 5 : 14);
         if (keys.jump && player.vy < 0 && player.jumpHoldRemaining > 0) {
           const holdStep = Math.min(step, player.jumpHoldRemaining);
           player.vy -= JUMP_HOLD_STRENGTH * holdStep;
@@ -853,23 +906,41 @@
         }
 
         for (const gift of gifts) {
-          if (!gift.found && (!gift.platform || gift.platform.active !== false) &&
-              Math.abs(player.x + player.w / 2 - gift.x) < 27 &&
-              Math.abs(player.y + player.h / 2 - gift.y) < 34) {
-            gift.found = true;
-            collected += 1;
-            updateHud();
+          if (gift.found || (gift.platform && gift.platform.active === false)) continue;
+          if (player.boost && player.boost.id === "magnet") {
+            const dx = player.x + player.w / 2 - gift.x;
+            const dy = player.y + player.h / 2 - gift.y;
+            const distance = Math.hypot(dx, dy);
+            if (distance > 0 && distance < MAGNET_RADIUS) {
+              const pull = Math.min(distance, MAGNET_PULL_SPEED * step);
+              gift.x += dx / distance * pull;
+              gift.y += dy / distance * pull;
+            }
           }
+          if (Math.abs(player.x + player.w / 2 - gift.x) >= 27 ||
+              Math.abs(player.y + player.h / 2 - gift.y) >= 34) continue;
+          gift.found = true;
+          collected += 1;
+          if (gift.powerup) {
+            player.boost = BOOST_TYPES[Math.floor(Math.random() * BOOST_TYPES.length)];
+            player.boostTimer = BOOST_DURATION_FRAMES;
+          }
+          updateHud();
         }
 
+        const enemiesFrozen = player.boost && player.boost.id === "freeze";
         for (const hazard of hazards) {
           if (!hazard.alive) continue;
-          hazard.x += hazard.speed * hazard.dir * step;
-          if (hazard.x < hazard.min || hazard.x > hazard.max) hazard.dir *= -1;
-          if (hazard.type === "jumper") {
-            hazard.phase += 0.055 * step;
-            hazard.y = hazard.baseY - Math.max(0, Math.sin(hazard.phase)) * 44;
+          hazard.frozen = enemiesFrozen;
+          if (!enemiesFrozen) {
+            hazard.x += hazard.speed * hazard.dir * step;
+            if (hazard.x < hazard.min || hazard.x > hazard.max) hazard.dir *= -1;
+            if (hazard.type === "jumper") {
+              hazard.phase += 0.055 * step;
+              hazard.y = hazard.baseY - Math.max(0, Math.sin(hazard.phase)) * 44;
+            }
           }
+          if (enemiesFrozen) continue;
           const hit = player.x < hazard.x + 37 && player.x + player.w > hazard.x - 3 &&
             player.y < hazard.y + 38 && player.y + player.h > hazard.y;
           if (!hit) continue;
@@ -877,6 +948,12 @@
             hazard.alive = false;
             player.y = hazard.y - player.h;
             player.vy = -9;
+            player.grounded = false;
+            player.standingOn = null;
+            player.jumpHoldRemaining = 0;
+          } else if (player.boost && player.boost.id === "shield") {
+            hazard.alive = false;
+            player.vy = -7;
             player.grounded = false;
             player.standingOn = null;
             player.jumpHoldRemaining = 0;
@@ -990,13 +1067,24 @@
               !gift.image.complete || gift.image.naturalWidth === 0) continue;
           const pulse = 1 + Math.sin(time / 180 + gift.x) * 0.06;
           const size = 36 * pulse;
+          if (gift.powerup) {
+            ctx.save();
+            ctx.shadowColor = "#ffe75b";
+            ctx.shadowBlur = 14;
+          }
           ctx.drawImage(gift.image, gift.x - size / 2, gift.y - size / 2, size, size);
+          if (gift.powerup) ctx.restore();
         }
 
         for (const hazard of hazards) {
           if (!hazard.alive) continue;
           if (enemyImage.complete && enemyImage.naturalWidth > 0) {
             ctx.save();
+            if (hazard.frozen) {
+              ctx.filter = "hue-rotate(155deg) saturate(1.6) brightness(1.15)";
+              ctx.shadowColor = "#8de8ff";
+              ctx.shadowBlur = 12;
+            }
             ctx.translate(hazard.x + 17, 0);
             ctx.scale(-hazard.dir, 1);
             ctx.drawImage(enemyImage, -20, hazard.y - 5, 40, 40);
@@ -1098,16 +1186,24 @@
           const size = 49;
           const spriteX = x + (player.w - size) / 2;
           const spriteY = y + player.h - size;
+          const renderedSprite = player.boost
+            ? getTintedPlayerSprite(sprite, player.boost.color)
+            : sprite;
           ctx.save();
+          if (player.boost) {
+            ctx.shadowColor = player.boost.color;
+            ctx.shadowBlur = 9;
+          }
           if (player.facing < 0) {
             ctx.translate(spriteX * 2 + size, 0);
             ctx.scale(-1, 1);
           }
-          ctx.drawImage(sprite, spriteX, spriteY, size, size);
+          ctx.drawImage(renderedSprite, spriteX, spriteY, size, size);
           ctx.restore();
           return;
         }
-        roundedRect(x + 4, y + 13, 22, 27, 8, "#df6557");
+        const fallbackOutfitColor = player.boost ? player.boost.color : "#df6557";
+        roundedRect(x + 4, y + 13, 22, 27, 8, fallbackOutfitColor);
         roundedRect(x + 5, y, 20, 19, 8, "#ffd5b5");
         roundedRect(x + 3, y - 2, 24, 8, 4, "#3b6b85");
         roundedRect(x + 5, y + 6, 20, 4, 2, "#3b6b85");
@@ -1117,6 +1213,26 @@
         roundedRect(x + 16, y + 37, 13, 6, 3, "#314b5d");
         ctx.fillStyle = "#eaf7ff";
         ctx.fillRect(x + 7, y + 22, 16, 5);
+      }
+
+      function getTintedPlayerSprite(sprite, color) {
+        let tintCache = tintedPlayerSpriteCache.get(sprite);
+        if (!tintCache) {
+          tintCache = new Map();
+          tintedPlayerSpriteCache.set(sprite, tintCache);
+        }
+        if (tintCache.has(color)) return tintCache.get(color);
+
+        const tintedSprite = document.createElement("canvas");
+        tintedSprite.width = 128;
+        tintedSprite.height = 128;
+        const tintContext = tintedSprite.getContext("2d");
+        tintContext.drawImage(sprite, 0, 0, tintedSprite.width, tintedSprite.height);
+        tintContext.globalCompositeOperation = "source-in";
+        tintContext.fillStyle = color;
+        tintContext.fillRect(0, 0, tintedSprite.width, tintedSprite.height);
+        tintCache.set(color, tintedSprite);
+        return tintedSprite;
       }
 
       function drawCabin() {
