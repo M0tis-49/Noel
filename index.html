@@ -416,6 +416,29 @@
 
   <script>
     (() => {
+      const soundEffects = {
+        start: new Audio("start.mp3"),
+        boost: new Audio("boost.mp3"),
+        dead: new Audio("dead.mp3"),
+        pickups: [
+          new Audio("pickup%231.mp3"),
+          new Audio("pickup%232.mp3"),
+          new Audio("pickup%233.mp3"),
+          new Audio("pickup%234.mp3")
+        ]
+      };
+      Object.values(soundEffects).flat().forEach((sound) => {
+        sound.preload = "none";
+      });
+
+      function playSound(sound) {
+        sound.currentTime = 0;
+        const playback = sound.play();
+        if (playback && typeof playback.catch === "function") {
+          playback.catch((error) => console.error(`Impossible de lire ${sound.src}.`, error));
+        }
+      }
+
       const canvas = document.querySelector("#game");
       const ctx = canvas.getContext("2d");
       const overlay = document.querySelector("#overlay");
@@ -825,6 +848,7 @@
         }
         state = "playing";
         overlay.hidden = true;
+        playSound(soundEffects.start);
         startBackgroundMusic();
         lastTime = performance.now();
         requestAnimationFrame(loop);
@@ -832,6 +856,7 @@
 
       function loseLife(ignoreInvulnerability = false) {
         if (player.invulnerable > 0 && !ignoreInvulnerability) return;
+        playSound(soundEffects.dead);
         if (player.boost && player.boostTimer > 0) {
           player.boost = null;
           player.boostTimer = 0;
@@ -1031,8 +1056,11 @@
           gift.found = true;
           collected += 1;
           if (gift.powerup) {
+            playSound(soundEffects.boost);
             player.boost = BOOST_TYPES[Math.floor(Math.random() * BOOST_TYPES.length)];
             player.boostTimer = BOOST_DURATION_FRAMES;
+          } else {
+            playSound(soundEffects.pickups[Math.floor(Math.random() * soundEffects.pickups.length)]);
           }
           updateHud();
         }
