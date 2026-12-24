@@ -211,6 +211,19 @@
       box-shadow: 0 2px 0 #79382f;
     }
 
+    .secret-buttons {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .secret-buttons[hidden] { display: none; }
+
+    .secret-buttons button {
+      min-width: 88px;
+      font-size: 1.1rem;
+    }
+
     .primary:active { transform: translateY(2px); box-shadow: none; }
     .primary:focus-visible { outline: 3px solid #526e5a; outline-offset: 3px; }
 
@@ -355,6 +368,10 @@
           <h2 id="dialog-title">Le grand réveillon</h2>
           <p id="dialog-copy">Les cadeaux sont éparpillés dans la forêt. Ramasse-les, saute par-dessus les trous et rejoins le chalet. Le cadeau jaune rare cache un pouvoir temporaire !</p>
           <button class="primary" id="start-button" type="button">Jouer</button>
+          <div class="secret-buttons" id="secret-buttons" hidden>
+            <button class="primary" id="secret-b" type="button" aria-label="Appuyer sur B">B</button>
+            <button class="primary" id="secret-a" type="button" aria-label="Appuyer sur A">A</button>
+          </div>
         </div>
       </div>
     </section>
@@ -409,6 +426,9 @@
       const title = document.querySelector("#dialog-title");
       const copy = document.querySelector("#dialog-copy");
       const startButton = document.querySelector("#start-button");
+      const secretButtons = document.querySelector("#secret-buttons");
+      const secretAButton = document.querySelector("#secret-a");
+      const secretBButton = document.querySelector("#secret-b");
       const giftCount = document.querySelector("#gift-count");
       const livesCount = document.querySelector("#lives-count");
       const lifeIcons = [...livesCount.querySelectorAll(".life-icon")];
@@ -479,6 +499,10 @@
       const BOOST_DURATION_FRAMES = 600;
       const MAGNET_RADIUS = 300;
       const MAGNET_PULL_SPEED = 7;
+      const SECRET_DIRECTION_SEQUENCE = [
+        "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown",
+        "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight"
+      ];
       const BOOST_TYPES = [
         { id: "magnet", label: "Aimant", color: "#38dce8" },
         { id: "freeze", label: "Gel", color: "#8de8ff" },
@@ -514,6 +538,9 @@
       let lastTime = 0;
       let lastBoostStatusText = "";
       let musicFailureReported = false;
+      let secretSequenceProgress = 0;
+      let secretButtonStage = 0;
+      let powerGiftCheatActive = false;
 
       function reportMusicError(error) {
         if (musicFailureReported) return;
@@ -657,7 +684,7 @@
       }
 
       function addGift(x, y, variant, platform = null) {
-        const powerup = Math.random() < POWER_GIFT_CHANCE;
+        const powerup = powerGiftCheatActive || Math.random() < POWER_GIFT_CHANCE;
         gifts.push({
           x,
           y,
@@ -697,6 +724,8 @@
       function resetGame() {
         levelNumber = 1;
         lives = 3;
+        powerGiftCheatActive = false;
+        secretSequenceProgress = 0;
         resetLevel();
       }
 
@@ -727,10 +756,55 @@
       }
 
       function showOverlay(heading, message, buttonText) {
+        secretSequenceProgress = 0;
         title.textContent = heading;
         copy.textContent = message;
         startButton.textContent = buttonText;
+        startButton.hidden = false;
+        secretButtons.hidden = true;
         overlay.hidden = false;
+      }
+
+      function openPowerGiftPrompt() {
+        state = "secretPrompt";
+        secretButtonStage = 0;
+        keys.left = false;
+        keys.right = false;
+        keys.crouch = false;
+        setJumpState(false);
+        keys.jumpPressed = false;
+        title.textContent = "Code secret !";
+        copy.textContent = "Appuie sur B, puis sur A, pour transformer tous les cadeaux en boosts !";
+        startButton.hidden = true;
+        secretButtons.hidden = false;
+        overlay.hidden = false;
+      }
+
+      function registerSecretSequenceKey(key) {
+        if (state !== "playing" || powerGiftCheatActive) return;
+        if (key === SECRET_DIRECTION_SEQUENCE[secretSequenceProgress]) {
+          secretSequenceProgress += 1;
+        } else {
+          secretSequenceProgress = key === SECRET_DIRECTION_SEQUENCE[0] ? 1 : 0;
+        }
+        if (secretSequenceProgress === SECRET_DIRECTION_SEQUENCE.length) {
+          secretSequenceProgress = 0;
+          openPowerGiftPrompt();
+        }
+      }
+
+      function activatePowerGiftCheat() {
+        powerGiftCheatActive = true;
+        for (const gift of gifts) {
+          gift.powerup = true;
+          gift.image = powerGiftImage;
+        }
+        secretButtons.hidden = true;
+        overlay.hidden = true;
+        state = "playing";
+        lastTime = performance.now();
+        drawWorld(lastTime);
+        requestAnimationFrame(loop);
       }
 
       function updateOrientationPrompt() {
@@ -1288,9 +1362,24 @@
         if (!pressed) player.jumpHoldRemaining = 0;
       }
 
+      secretBButton.addEventListener("click", () => {
+        if (state !== "secretPrompt") return;
+        secretButtonStage = 1;
+        copy.textContent = "B validé ! Appuie maintenant sur A.";
+      });
+      secretAButton.addEventListener("click", () => {
+        if (state !== "secretPrompt") return;
+        if (secretButtonStage !== 1) {
+          copy.textContent = "Il faut d’abord appuyer sur B, puis sur A !";
+          return;
+        }
+        activatePowerGiftCheat();
+      });
+
       window.addEventListener("keydown", (event) => {
         if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(event.key)) event.preventDefault();
         setKey(event.key, true);
+        if (!event.repeat) registerSecretSequenceKey(event.key);
       });
       window.addEventListener("keyup", (event) => setKey(event.key, false));
       window.addEventListener("blur", () => {
@@ -1306,6 +1395,13 @@
           button.setPointerCapture(event.pointerId);
           if (key === "jump") setJumpState(true);
           else keys[key] = true;
+          const directionKey = {
+            left: "ArrowLeft",
+            right: "ArrowRight",
+            jump: "ArrowUp",
+            crouch: "ArrowDown"
+          }[key];
+          if (directionKey) registerSecretSequenceKey(directionKey);
         });
         const release = () => {
           if (key === "jump") setJumpState(false);
