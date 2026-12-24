@@ -130,6 +130,38 @@
 
     .overlay[hidden] { display: none; }
 
+    .orientation-prompt {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: #eeeae0;
+      text-align: center;
+    }
+
+    .orientation-prompt[hidden] { display: none; }
+
+    .orientation-message { width: min(360px, 100%); }
+
+    .orientation-icon {
+      width: 58px;
+      height: 58px;
+      color: #526e5a;
+    }
+
+    .orientation-message h2 {
+      margin: 14px 0 8px;
+      font: 800 1.4rem/1.2 "Segoe UI", sans-serif;
+    }
+
+    .orientation-message p {
+      margin: 0;
+      color: #5d6860;
+      line-height: 1.5;
+    }
+
     .dialog {
       width: min(430px, 100%);
       padding: clamp(22px, 5vw, 38px);
@@ -348,6 +380,18 @@
     </footer>
   </main>
 
+  <div class="orientation-prompt" id="orientation-prompt" role="status" aria-live="polite" hidden>
+    <div class="orientation-message">
+      <svg class="orientation-icon" viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="6" y="15" width="52" height="34" rx="5" fill="none" stroke="currentColor" stroke-width="4"/>
+        <circle cx="50" cy="32" r="2" fill="currentColor"/>
+        <path d="M20 7a26 26 0 0 1 36 7M56 14v-8m0 8h-8M44 57A26 26 0 0 1 8 50m0 0v8m0-8h8" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
+      </svg>
+      <h2>Tourne ton téléphone</h2>
+      <p>Le jeu se joue uniquement en mode paysage.</p>
+    </div>
+  </div>
+
   <audio id="background-music" src="BG-SOUND.mp3" preload="none" loop aria-hidden="true"></audio>
 
   <script>
@@ -355,6 +399,10 @@
       const canvas = document.querySelector("#game");
       const ctx = canvas.getContext("2d");
       const overlay = document.querySelector("#overlay");
+      const orientationPrompt = document.querySelector("#orientation-prompt");
+      const portraitScreen = window.matchMedia("(orientation: portrait)");
+      const touchScreen = window.matchMedia("(pointer: coarse)");
+      const narrowScreen = window.matchMedia("(max-width: 700px)");
       const title = document.querySelector("#dialog-title");
       const copy = document.querySelector("#dialog-copy");
       const startButton = document.querySelector("#start-button");
@@ -641,7 +689,15 @@
         overlay.hidden = false;
       }
 
+      function updateOrientationPrompt() {
+        const requiresLandscape = portraitScreen.matches &&
+          (touchScreen.matches || narrowScreen.matches);
+        orientationPrompt.hidden = !requiresLandscape;
+        return !requiresLandscape;
+      }
+
       function startGame() {
+        if (!updateOrientationPrompt()) return;
         if (state === "betweenLevels") {
           levelNumber += 1;
           lives = 3;
@@ -1083,6 +1139,16 @@
 
       function loop(time) {
         if (state !== "playing") return;
+        if (!updateOrientationPrompt()) {
+          keys.left = false;
+          keys.right = false;
+          keys.crouch = false;
+          setJumpState(false);
+          keys.jumpPressed = false;
+          lastTime = time;
+          requestAnimationFrame(loop);
+          return;
+        }
         const dt = time - lastTime;
         lastTime = time;
         update(dt);
@@ -1111,6 +1177,8 @@
       window.addEventListener("blur", () => {
         keys.left = false; keys.right = false; keys.crouch = false; setJumpState(false); keys.jumpPressed = false;
       });
+      window.addEventListener("resize", updateOrientationPrompt);
+      window.addEventListener("orientationchange", updateOrientationPrompt);
       startButton.addEventListener("click", startGame);
       document.querySelectorAll("[data-key]").forEach((button) => {
         const key = button.dataset.key;
@@ -1131,6 +1199,7 @@
 
       buildLevel();
       updateHud();
+      updateOrientationPrompt();
       drawWorld(0);
     })();
   </script>
