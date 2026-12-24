@@ -1,0 +1,1084 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#eeeae0">
+  <meta name="description" content="Un petit jeu de plateforme d'hiver : ramasse les cadeaux et rejoins le chalet. Jouable au clavier ou sur écran tactile.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Le grand réveillon — jeu de plateforme">
+  <meta property="og:description" content="Traverse la forêt enneigée, ramasse les cadeaux et rejoins le chalet.">
+  <title>Le grand réveillon — jeu de plateforme</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: "Segoe UI", sans-serif;
+      background: #eeeae0;
+      color: #293a32;
+      font-synthesis: none;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      min-height: 100svh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      overflow-x: hidden;
+      overscroll-behavior: none;
+      background: #eeeae0;
+    }
+
+    .game-shell {
+      width: min(1120px, 100%);
+      padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+        max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: end;
+      gap: 16px;
+      margin: 0 2px 12px;
+    }
+
+    .eyebrow {
+      margin: 0 0 5px;
+      color: #8a4c3e;
+      font-size: .72rem;
+      font-weight: 800;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.35rem, 3vw, 2rem);
+      letter-spacing: -.035em;
+      font-family: Georgia, "Times New Roman", serif;
+    }
+
+    .top-hint {
+      color: #68746d;
+      font-size: .85rem;
+      text-align: right;
+    }
+
+    .game-frame {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid #64776d;
+      background: #a9d8e9;
+      box-shadow: 4px 4px 0 #d2cec2;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      image-rendering: pixelated;
+      touch-action: none;
+    }
+
+    .hud {
+      position: absolute;
+      inset: 14px 16px auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: start;
+      pointer-events: none;
+      font-weight: 800;
+    }
+
+    .hud-group { display: flex; gap: 9px; }
+
+    .badge {
+      padding: 8px 12px;
+      border: 1px solid #d5d9cd;
+      border-radius: 2px;
+      background: #344b3feF;
+      color: #fffdf6;
+      font-size: .88rem;
+    }
+
+    .life-icons {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 36px;
+    }
+
+    .life-icon {
+      display: block;
+      width: 26px;
+      height: 26px;
+      object-fit: contain;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: #26342bb3;
+    }
+
+    .overlay[hidden] { display: none; }
+
+    .dialog {
+      width: min(430px, 100%);
+      padding: clamp(22px, 5vw, 38px);
+      border: 1px solid #65766a;
+      border-radius: 2px;
+      background: #f3f0e7;
+      color: #293a32;
+      box-shadow: 5px 5px 0 #18251c66;
+      text-align: center;
+    }
+
+    .snow-icon {
+      display: block;
+      width: 34px;
+      height: 34px;
+      margin-bottom: 5px;
+      color: #526e5a;
+      margin-inline: auto;
+    }
+
+    .dialog h2 {
+      margin: 0 0 10px;
+      font-size: clamp(1.7rem, 5vw, 2.45rem);
+      letter-spacing: -.04em;
+      font-family: Georgia, "Times New Roman", serif;
+    }
+
+    .dialog p {
+      margin: 0 auto 20px;
+      max-width: 34ch;
+      color: #5d6860;
+      line-height: 1.55;
+    }
+
+    .primary {
+      min-height: 48px;
+      padding: 0 24px;
+      border: 1px solid #7d332c;
+      border-radius: 2px;
+      background: #a84c40;
+      color: #fffdf6;
+      font: inherit;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 2px 0 #79382f;
+    }
+
+    .primary:active { transform: translateY(2px); box-shadow: none; }
+    .primary:focus-visible { outline: 3px solid #526e5a; outline-offset: 3px; }
+
+    .instructions {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px 24px;
+      margin: 14px 0 0;
+      color: #68746d;
+      font-size: .8rem;
+    }
+
+    .instructions b { color: #293a32; }
+    .music-status:not([hidden]) { color: #8a4c3e; font-weight: 700; }
+
+    .touch-controls {
+      display: none;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+      user-select: none;
+    }
+
+    .touch-group { display: flex; gap: 10px; }
+
+    .touch-controls button {
+      width: 68px;
+      height: 60px;
+      border: 1px solid #66776c;
+      border-radius: 2px;
+      background: #e2dfd5;
+      color: #293a32;
+      font-size: 1.25rem;
+      font-weight: 800;
+      touch-action: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .touch-controls button:active { background: #d1d4c8; }
+
+    .site-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      margin-top: 20px;
+      padding-top: 10px;
+      border-top: 1px solid #d3d0c6;
+      color: #68746d;
+      font-size: .76rem;
+    }
+
+    .site-footer p { margin: 0; }
+    .site-footer details { max-width: 48ch; }
+    .site-footer summary { cursor: pointer; color: #425747; }
+    .site-footer details p { margin-top: 7px; line-height: 1.5; }
+
+    @media (pointer: coarse), (max-width: 700px) {
+      .touch-controls { display: flex; }
+      .top-hint { display: none; }
+      .game-shell { padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 10px max(10px, env(safe-area-inset-left)); }
+      .hud { inset: 8px; }
+      .badge { padding: 6px 9px; font-size: .76rem; }
+      .instructions { gap: 5px 12px; font-size: .73rem; }
+    }
+
+    @media (max-width: 420px) {
+      .topbar { margin-bottom: 8px; }
+      .hud { inset: 6px; }
+      .badge { padding: 5px 7px; font-size: .68rem; }
+      .touch-controls button { width: 64px; height: 58px; }
+      .instructions span:last-child { flex-basis: 100%; text-align: center; }
+      .site-footer { align-items: start; flex-direction: column; margin-top: 14px; }
+    }
+
+    @media (orientation: landscape) and (max-height: 520px) {
+      body { display: block; }
+      .game-shell { width: min(100%, 1100px); margin: 0 auto; padding-top: 6px; padding-bottom: 6px; }
+      .topbar { margin-bottom: 6px; }
+      .eyebrow, .top-hint, .instructions { display: none; }
+      h1 { font-size: 1.1rem; }
+      .touch-controls { margin-top: 6px; }
+      .touch-controls button { width: 52px; height: 42px; }
+      .site-footer { margin-top: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="game-shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Projet personnel · jeu de plateforme</p>
+        <h1>Le grand réveillon</h1>
+      </div>
+      <div class="top-hint">Sprites du joueur intégrés</div>
+    </header>
+
+    <section class="game-frame" aria-label="Jeu Le grand réveillon">
+      <canvas id="game" width="960" height="540" aria-label="Plateforme enneigée. Utilisez les flèches et espace pour jouer."></canvas>
+      <div class="hud" aria-live="polite">
+        <div class="hud-group">
+          <span class="badge" id="gift-count">Cadeaux 0 / 28</span>
+          <span class="badge life-icons" id="lives-count" role="img" aria-label="3 vies restantes">
+            <img src="COEUR%231.png" alt="" class="life-icon">
+            <img src="COEUR%231.png" alt="" class="life-icon">
+            <img src="COEUR%231.png" alt="" class="life-icon">
+          </span>
+        </div>
+        <span class="badge" id="level-label">Niveau 1 / 25</span>
+      </div>
+      <div class="overlay" id="overlay">
+        <div class="dialog">
+          <svg class="snow-icon" viewBox="0 0 36 36" aria-hidden="true">
+            <path d="M18 3v30M5 10.5l26 15M5 25.5l26-15M14 7l4 4 4-4M14 29l4-4 4 4M6 15l5-1 1-5M30 21l-5 1-1 5M6 21l5 1 1 5M30 15l-5-1-1-5" fill="none" stroke="currentColor" stroke-linecap="square" stroke-width="1.7"/>
+          </svg>
+          <h2 id="dialog-title">Le grand réveillon</h2>
+          <p id="dialog-copy">Les cadeaux sont éparpillés dans la forêt. Ramasse-les, saute par-dessus les trous et rejoins le chalet.</p>
+          <button class="primary" id="start-button" type="button">Jouer</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="touch-controls" aria-label="Commandes tactiles">
+      <div class="touch-group">
+        <button type="button" data-key="left" aria-label="Aller à gauche">←</button>
+        <button type="button" data-key="right" aria-label="Aller à droite">→</button>
+      </div>
+      <button type="button" data-key="jump" aria-label="Sauter">↑</button>
+    </div>
+    <p class="instructions">
+      <span><b>← →</b> ou <b>A D</b> pour bouger</span>
+      <span><b>Espace</b>, <b>↑</b> ou <b>W</b> pour sauter · maintiens pour monter plus haut</span>
+      <span>Évite les trous et les lutins rapides ou sauteurs ; certaines plateformes bougent, glissent, rebondissent ou s’effondrent !</span>
+      <span class="music-status" id="music-status" role="status" aria-live="polite" hidden></span>
+    </p>
+    <footer class="site-footer">
+      <p>Prototype de jeu — les graphismes évoluent au fil de tes créations.</p>
+      <details>
+        <summary>Informations</summary>
+        <p>Cette version ne demande pas de compte et n’intègre ni publicité ni outil de suivi. Avant une mise en ligne publique, ajoute ici le nom du responsable de publication, un moyen de contact et les informations de l’hébergeur.</p>
+      </details>
+    </footer>
+  </main>
+
+  <audio id="background-music" src="BG-SOUND.mp3" preload="none" loop aria-hidden="true"></audio>
+
+  <script>
+    (() => {
+      const canvas = document.querySelector("#game");
+      const ctx = canvas.getContext("2d");
+      const overlay = document.querySelector("#overlay");
+      const title = document.querySelector("#dialog-title");
+      const copy = document.querySelector("#dialog-copy");
+      const startButton = document.querySelector("#start-button");
+      const giftCount = document.querySelector("#gift-count");
+      const livesCount = document.querySelector("#lives-count");
+      const lifeIcons = [...livesCount.querySelectorAll(".life-icon")];
+      const musicStatus = document.querySelector("#music-status");
+      const backgroundMusic = document.querySelector("#background-music");
+      const giftImages = ["kdo_vert.png", "kdo_rouge.png", "kdo_bleu.png"].map((source) => {
+        const image = new Image();
+        image.src = source;
+        return image;
+      });
+      const enemyImage = new Image();
+      enemyImage.src = "MECHANT_LUTTIN.png";
+      const loadPlayerSprite = (source) => {
+        const image = new Image();
+        image.src = source;
+        return image;
+      };
+      const playerSprites = {
+        idle: loadPlayerSprite("you-idle.png"),
+        walk: [
+          loadPlayerSprite("you-marche%231.png"),
+          loadPlayerSprite("you-marche%232.png"),
+          loadPlayerSprite("you-marche%233.png")
+        ],
+        jump: [
+          loadPlayerSprite("you-jump%231.png"),
+          loadPlayerSprite("you-jump%232.png")
+        ]
+      };
+      const backgroundImage = new Image();
+      backgroundImage.src = "exterieur.png";
+      const platformStartImage = new Image();
+      platformStartImage.src = "platforme_debut.png";
+      const platformMiddleImage = new Image();
+      platformMiddleImage.src = "platforme.png";
+      const platformEndImage = new Image();
+      platformEndImage.src = "platforme_fin%231.png";
+      const groundStartCrop = { x: 245 / 1024, width: 779 / 1024 };
+      const groundEndCrop = { x: 0, width: 660 / 1024 };
+
+      const WIDTH = canvas.width;
+      const HEIGHT = canvas.height;
+      const WORLD_WIDTH = 7600;
+      const BACKGROUND_PARALLAX = 0.12;
+      const LEVEL_COUNT = 25;
+      const LEVEL_NAMES = [
+        "La forêt givrée", "Le vieux verger", "Les collines blanches", "Le lac gelé", "Le sentier des sapins",
+        "La vallée silencieuse", "Les moulins enneigés", "Le pont du ruisseau", "La clairière des lanternes", "Le col des brumes",
+        "Le village endormi", "Les pins du nord", "La rivière de verre", "La grande montée", "Le bois des clochettes",
+        "Les falaises blanches", "Le col du vent", "La forêt du soir", "Le plateau des étoiles", "Le chemin du phare",
+        "Les jardins de glace", "La vieille gare", "La côte enneigée", "La plaine du matin", "Le retour au village"
+      ];
+      const GRAVITY = 0.62;
+      const JUMP_HOLD_FRAMES = 18;
+      const JUMP_HOLD_STRENGTH = 0.28;
+      const keys = { left: false, right: false, jump: false, jumpPressed: false };
+      const platforms = [];
+      const groundGaps = [];
+      const gifts = [];
+      const hazards = [];
+      const player = {
+        x: 60, y: 410, w: 30, h: 42, vx: 0, vy: 0,
+        grounded: false, standingOn: null, invulnerable: 0, jumpHoldRemaining: 0, facing: 1
+      };
+      const levelLabel = document.querySelector("#level-label");
+      const scenery = Array.from({ length: 60 }, (_, i) => ({
+        x: (i * 197 + 47) % WORLD_WIDTH,
+        y: 30 + ((i * 83) % 310),
+        r: 1 + ((i * 17) % 3),
+        phase: i * 0.7
+      }));
+
+      let cameraX = 0;
+      let state = "intro";
+      let levelNumber = 1;
+      let lives = 3;
+      let collected = 0;
+      let lastTime = 0;
+      let musicFailureReported = false;
+
+      function reportMusicError(error) {
+        if (musicFailureReported) return;
+        musicFailureReported = true;
+        console.error("Impossible de lire BG-SOUND.mp3.", error);
+        musicStatus.textContent = "Le navigateur n’a pas pu charger la musique ; essaie d’ouvrir le jeu avec Live Server.";
+        musicStatus.hidden = false;
+      }
+
+      function startBackgroundMusic() {
+        const playback = backgroundMusic.play();
+        if (playback && typeof playback.catch === "function") {
+          playback.catch(reportMusicError);
+        }
+      }
+
+      backgroundMusic.addEventListener("playing", () => {
+        musicFailureReported = false;
+        musicStatus.hidden = true;
+      });
+      backgroundMusic.addEventListener("error", () => {
+        reportMusicError(backgroundMusic.error);
+      });
+
+      function redrawWhenReady(image) {
+        image.addEventListener("load", () => {
+          if (state !== "playing") drawWorld(performance.now());
+        });
+      }
+
+      giftImages.forEach(redrawWhenReady);
+      redrawWhenReady(enemyImage);
+      redrawWhenReady(backgroundImage);
+      redrawWhenReady(platformStartImage);
+      redrawWhenReady(platformMiddleImage);
+      redrawWhenReady(platformEndImage);
+
+      function buildLevel() {
+        platforms.length = 0;
+        groundGaps.length = 0;
+        gifts.length = 0;
+        hazards.length = 0;
+
+        const theme = Math.floor((levelNumber - 1) / 5);
+        const difficulty = theme;
+        const gapCount = 2 + difficulty;
+        let groundStart = 0;
+        for (let index = 1; index <= gapCount; index += 1) {
+          const offset = ((index + levelNumber) % 3 - 1) * 45;
+          const center = WORLD_WIDTH * index / (gapCount + 1) + offset;
+          const gapWidth = 130 + difficulty * 6 + ((index + levelNumber) % 2) * 10;
+          const gapStart = Math.round(center - gapWidth / 2);
+          const gapEnd = Math.round(center + gapWidth / 2);
+          groundGaps.push({ start: gapStart, end: gapEnd });
+          if (gapStart > groundStart) {
+            platforms.push({
+              x: groundStart, y: 470, w: gapStart - groundStart, h: 90,
+              ground: true, type: "normal", active: true
+            });
+          }
+          groundStart = gapEnd;
+        }
+        if (groundStart < WORLD_WIDTH) {
+          platforms.push({
+            x: groundStart, y: 470, w: WORLD_WIDTH - groundStart, h: 90,
+            ground: true, type: "normal", active: true
+          });
+        }
+
+        const sectionCount = 14;
+        const platformHeights = [410, 365, 395, 350, 380, 355, 420, 375, 345, 400, 360, 390, 355, 415];
+        for (let section = 0; section < sectionCount; section += 1) {
+          const startX = 300 + section * 500 + (levelNumber * section % 3) * 12;
+          const heightIndex = (section * 5 + levelNumber - 1) % platformHeights.length;
+          const platformY = Math.max(345, platformHeights[heightIndex] - difficulty * 4);
+          const platformX = startX + 45 + ((section + levelNumber) % 3) * 12;
+          const mainPattern = (section + levelNumber) % 10;
+          const mainType = theme >= 1 && mainPattern === 0 ? "spring"
+            : theme >= 2 && mainPattern === 5 ? "ice"
+              : theme >= 3 && mainPattern === 8 ? "crumble"
+                : "normal";
+          const mainPlatform = addPlatform(platformX, platformY, 130, mainType, section);
+          addGift(platformX + 65, platformY - 28, section, mainPlatform);
+
+          const upperY = platformY - (42 + ((section + levelNumber) % 3) * 16);
+          const upperX = startX + 190 + ((section * 2 + levelNumber) % 2) * 18;
+          const upperPattern = (section + levelNumber) % 8;
+          const upperType = theme >= 1 && upperPattern === 0 ? "moving"
+            : theme >= 2 && upperPattern === 3 ? "ice"
+              : theme >= 3 && upperPattern === 5 ? "crumble"
+                : "normal";
+          const upperPlatform = addPlatform(upperX, upperY, 105, upperType, section);
+          addGift(upperX + 52, upperY - 28, section + 1, upperPlatform);
+
+          const hazardMin = startX + 345 + ((section + levelNumber) % 2) * 18;
+          const hazardMax = hazardMin + 115;
+          const overlapsGap = groundGaps.some((gap) => hazardMin < gap.end && hazardMax > gap.start);
+          if (!overlapsGap) {
+            const enemyPattern = (section + levelNumber) % 7;
+            const enemyType = theme >= 1 && enemyPattern === 0 ? "jumper"
+              : theme >= 2 && enemyPattern === 3 ? "fast"
+                : "walker";
+            const baseSpeed = 0.85 + Math.min(levelNumber * 0.025, 0.65) +
+              ((section + levelNumber) % 3) * 0.1;
+            hazards.push({
+              x: hazardMin + 25,
+              min: hazardMin,
+              max: hazardMax,
+              y: 432,
+              baseY: 432,
+              type: enemyType,
+              phase: (section + levelNumber) * 0.7,
+              speed: enemyType === "fast" ? baseSpeed * 1.6 : baseSpeed,
+              dir: (section + levelNumber) % 2 === 0 ? 1 : -1,
+              alive: true
+            });
+          }
+        }
+
+        levelLabel.textContent = `Niveau ${levelNumber} / ${LEVEL_COUNT}`;
+      }
+
+      function addPlatform(x, y, width, type, section) {
+        const platform = {
+          x, y, w: width, h: 18, type, active: true, dx: 0, dy: 0
+        };
+        if (type === "moving") {
+          platform.baseX = x;
+          platform.baseY = y;
+          platform.axis = section % 2 === 0 ? "x" : "y";
+          platform.amplitude = platform.axis === "x" ? 54 : 30;
+          platform.phase = (section + levelNumber) * 0.8;
+          platform.speed = 0.024 + Math.min(levelNumber, 25) * 0.00045;
+        } else if (type === "crumble") {
+          platform.timer = 0;
+          platform.respawnTimer = 0;
+        }
+        platforms.push(platform);
+        return platform;
+      }
+
+      function addGift(x, y, variant, platform = null) {
+        gifts.push({
+          x,
+          y,
+          found: false,
+          image: giftImages[(variant + levelNumber - 1) % giftImages.length],
+          platform
+        });
+      }
+
+      function resetLevel() {
+        player.x = 60;
+        player.y = 410;
+        player.vx = 0;
+        player.vy = 0;
+        player.invulnerable = 0;
+        player.jumpHoldRemaining = 0;
+        player.grounded = false;
+        player.standingOn = null;
+        player.facing = 1;
+        keys.left = false;
+        keys.right = false;
+        keys.jump = false;
+        keys.jumpPressed = false;
+        cameraX = 0;
+        collected = 0;
+        buildLevel();
+        updateHud();
+      }
+
+      function resetGame() {
+        levelNumber = 1;
+        lives = 3;
+        resetLevel();
+      }
+
+      function updateHud() {
+        giftCount.textContent = `Cadeaux ${collected} / ${gifts.length}`;
+        livesCount.setAttribute("aria-label", `${lives} ${lives > 1 ? "vies restantes" : "vie restante"}`);
+        lifeIcons.forEach((icon, index) => {
+          icon.src = index < lives ? "COEUR%231.png" : "COEUR%232.png";
+        });
+      }
+
+      function showOverlay(heading, message, buttonText) {
+        title.textContent = heading;
+        copy.textContent = message;
+        startButton.textContent = buttonText;
+        overlay.hidden = false;
+      }
+
+      function startGame() {
+        if (state === "betweenLevels") {
+          levelNumber += 1;
+          lives = 3;
+          resetLevel();
+        } else if (state === "intro" || state === "over" || state === "won") {
+          resetGame();
+        }
+        state = "playing";
+        overlay.hidden = true;
+        startBackgroundMusic();
+        lastTime = performance.now();
+        requestAnimationFrame(loop);
+      }
+
+      function loseLife(ignoreInvulnerability = false) {
+        if (player.invulnerable > 0 && !ignoreInvulnerability) return;
+        lives -= 1;
+        updateHud();
+        if (lives <= 0) {
+          state = "over";
+          showOverlay("Pas cette fois !", `Tu as ramassé ${collected} cadeaux. Retente ta chance dans la forêt.`, "Recommencer");
+          return;
+        }
+        const preferredX = Math.max(50, Math.floor(player.x / 800) * 800 + 40);
+        const groundSegments = platforms.filter((platform) => platform.ground);
+        const safeGround = groundSegments.reduce((nearest, ground) => {
+          const nearestEdge = Math.min(Math.max(preferredX, nearest.x + 10), nearest.x + nearest.w - player.w - 10);
+          const groundEdge = Math.min(Math.max(preferredX, ground.x + 10), ground.x + ground.w - player.w - 10);
+          return Math.abs(groundEdge - preferredX) < Math.abs(nearestEdge - preferredX) ? ground : nearest;
+        }, groundSegments[0]);
+        player.x = Math.min(
+          Math.max(preferredX, safeGround.x + 10),
+          safeGround.x + safeGround.w - player.w - 10
+        );
+        player.y = 410;
+        player.vx = 0;
+        player.vy = 0;
+        player.jumpHoldRemaining = 0;
+        player.grounded = false;
+        player.standingOn = null;
+        player.facing = 1;
+        player.invulnerable = 100;
+      }
+
+      function updatePlatforms(step) {
+        for (const platform of platforms) {
+          platform.dx = 0;
+          platform.dy = 0;
+          if (platform.type === "moving") {
+            const previousX = platform.x;
+            const previousY = platform.y;
+            platform.phase += platform.speed * step;
+            if (platform.axis === "x") {
+              platform.x = platform.baseX + Math.sin(platform.phase) * platform.amplitude;
+            } else {
+              platform.y = platform.baseY + Math.sin(platform.phase) * platform.amplitude;
+            }
+            platform.dx = platform.x - previousX;
+            platform.dy = platform.y - previousY;
+          } else if (platform.type === "crumble") {
+            if (platform.active === false) {
+              platform.respawnTimer -= step;
+              if (platform.respawnTimer <= 0) platform.active = true;
+            } else if (platform.timer > 0) {
+              platform.timer -= step;
+              if (platform.timer <= 0) {
+                platform.active = false;
+                platform.respawnTimer = 180;
+              }
+            }
+          }
+        }
+
+        for (const gift of gifts) {
+          if (gift.platform && gift.platform.type === "moving" && gift.platform.active !== false) {
+            gift.x += gift.platform.dx;
+            gift.y += gift.platform.dy;
+          }
+        }
+      }
+
+      function update(dt) {
+        const step = Math.min(dt / 16.67, 2);
+        const speed = 3.8;
+        updatePlatforms(step);
+        if (player.grounded && player.standingOn && player.standingOn.active !== false) {
+          player.x += player.standingOn.dx || 0;
+          player.y += player.standingOn.dy || 0;
+        }
+        const previousBottom = player.y + player.h;
+        const onIce = player.grounded && player.standingOn &&
+          player.standingOn.active !== false && player.standingOn.type === "ice";
+        if (keys.left) {
+          player.facing = -1;
+          player.vx = onIce ? Math.max(-speed, player.vx - 0.4 * step) : -speed;
+        } else if (keys.right) {
+          player.facing = 1;
+          player.vx = onIce ? Math.min(speed, player.vx + 0.4 * step) : speed;
+        } else player.vx *= onIce ? 0.96 : 0.78;
+
+        if (keys.jumpPressed) {
+          if (player.grounded) {
+            player.vy = -9.8;
+            player.grounded = false;
+            player.jumpHoldRemaining = JUMP_HOLD_FRAMES;
+          }
+          keys.jumpPressed = false;
+        }
+        player.vy = Math.min(player.vy + GRAVITY * step, 14);
+        if (keys.jump && player.vy < 0 && player.jumpHoldRemaining > 0) {
+          const holdStep = Math.min(step, player.jumpHoldRemaining);
+          player.vy -= JUMP_HOLD_STRENGTH * holdStep;
+          player.jumpHoldRemaining -= holdStep;
+        }
+        player.x += player.vx * step;
+        player.x = Math.max(0, Math.min(WORLD_WIDTH - player.w, player.x));
+        player.y += player.vy * step;
+        player.grounded = false;
+        player.standingOn = null;
+
+        for (const platform of platforms) {
+          if (platform.active === false) continue;
+          const overlapsX = player.x + player.w > platform.x && player.x < platform.x + platform.w;
+          const wasAbove = player.y + player.h - player.vy * step <= platform.y + 2;
+          if (overlapsX && wasAbove && player.y + player.h >= platform.y && player.vy >= 0) {
+            player.y = platform.y - player.h;
+            if (platform.type === "spring") {
+              player.vy = -13.2;
+              player.jumpHoldRemaining = 0;
+            } else {
+              player.vy = 0;
+              player.grounded = true;
+              player.standingOn = platform;
+              if (platform.type === "crumble" && platform.timer <= 0) platform.timer = 48;
+            }
+          }
+        }
+
+        for (const gift of gifts) {
+          if (!gift.found && (!gift.platform || gift.platform.active !== false) &&
+              Math.abs(player.x + player.w / 2 - gift.x) < 27 &&
+              Math.abs(player.y + player.h / 2 - gift.y) < 34) {
+            gift.found = true;
+            collected += 1;
+            updateHud();
+          }
+        }
+
+        for (const hazard of hazards) {
+          if (!hazard.alive) continue;
+          hazard.x += hazard.speed * hazard.dir * step;
+          if (hazard.x < hazard.min || hazard.x > hazard.max) hazard.dir *= -1;
+          if (hazard.type === "jumper") {
+            hazard.phase += 0.055 * step;
+            hazard.y = hazard.baseY - Math.max(0, Math.sin(hazard.phase)) * 44;
+          }
+          const hit = player.x < hazard.x + 37 && player.x + player.w > hazard.x - 3 &&
+            player.y < hazard.y + 38 && player.y + player.h > hazard.y;
+          if (!hit) continue;
+          if (player.vy >= 0 && previousBottom <= hazard.y + 10) {
+            hazard.alive = false;
+            player.y = hazard.y - player.h;
+            player.vy = -9;
+            player.grounded = false;
+            player.standingOn = null;
+            player.jumpHoldRemaining = 0;
+          } else {
+            loseLife();
+            break;
+          }
+        }
+
+        if (state !== "playing") return;
+        if (player.y > HEIGHT - player.h / 2) {
+          loseLife(true);
+          if (state !== "playing") return;
+        }
+
+        if (player.invulnerable > 0) player.invulnerable -= step;
+        cameraX = Math.max(0, Math.min(WORLD_WIDTH - WIDTH, player.x - WIDTH * 0.36));
+        if (player.x > WORLD_WIDTH - 100) {
+          if (levelNumber < LEVEL_COUNT) {
+            state = "betweenLevels";
+            showOverlay(
+              `Niveau ${levelNumber} terminé`,
+              `Tu as ramassé ${collected} cadeaux. Prochaine étape : ${LEVEL_NAMES[levelNumber]}.`,
+              "Niveau suivant"
+            );
+          } else {
+            state = "won";
+            showOverlay(
+              "Les 25 niveaux sont terminés !",
+              `Bravo, tu as traversé tous les parcours et ramassé ${collected} cadeaux dans le dernier.`,
+              "Rejouer"
+            );
+          }
+        }
+      }
+
+      function roundedRect(x, y, w, h, radius, color) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, radius);
+        ctx.fill();
+      }
+
+      function drawBackground(time) {
+        ctx.fillStyle = "#b9dbe1";
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+        if (backgroundImage.complete && backgroundImage.naturalWidth > 0) {
+          const backgroundWidth = WIDTH + (WORLD_WIDTH - WIDTH) * BACKGROUND_PARALLAX;
+          const backgroundOffset = cameraX * BACKGROUND_PARALLAX;
+          ctx.drawImage(backgroundImage, -backgroundOffset, 0, backgroundWidth, HEIGHT);
+        }
+
+        scenery.forEach((flake) => {
+          const x = ((flake.x - cameraX * 0.45) % (WIDTH + 40) + WIDTH + 40) % (WIDTH + 40);
+          const y = (flake.y + Math.sin(time / 500 + flake.phase) * 5) % HEIGHT;
+          ctx.globalAlpha = 0.42;
+          ctx.fillStyle = "#fff";
+          ctx.beginPath();
+          ctx.arc(x, y, flake.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+      }
+
+      function drawWorld(time) {
+        drawBackground(time);
+        ctx.save();
+        ctx.translate(-cameraX, 0);
+
+        ctx.fillStyle = "#183e49";
+        for (const gap of groundGaps) {
+          ctx.fillRect(gap.start, 470, gap.end - gap.start, HEIGHT - 470);
+        }
+
+        for (const platform of platforms) {
+          if (platform.active === false) continue;
+          if (platform.ground) {
+            const segmentWidth = 160;
+            drawGroundCap(platformStartImage, platform.x, platform.y, segmentWidth, groundStartCrop);
+            const endX = platform.x + platform.w - segmentWidth;
+            for (let x = platform.x + segmentWidth; x < endX;) {
+              const width = Math.min(segmentWidth, endX - x);
+              drawPlatformSprite(platformMiddleImage, x, platform.y, width, segmentWidth);
+              x += width;
+            }
+            drawGroundCap(platformEndImage, endX, platform.y, segmentWidth, groundEndCrop);
+          } else {
+            const edgeWidth = platform.w / 3;
+            drawPlatformSprite(platformStartImage, platform.x, platform.y, edgeWidth, platform.w);
+            drawPlatformSprite(
+              platformMiddleImage,
+              platform.x + edgeWidth,
+              platform.y,
+              platform.w - edgeWidth * 2,
+              platform.w
+            );
+            drawPlatformSprite(
+              platformEndImage,
+              platform.x + platform.w - edgeWidth,
+              platform.y,
+              edgeWidth,
+              platform.w
+            );
+          }
+          drawPlatformFeature(platform, time);
+        }
+
+        for (const gift of gifts) {
+          if (gift.found || (gift.platform && gift.platform.active === false) ||
+              !gift.image.complete || gift.image.naturalWidth === 0) continue;
+          const pulse = 1 + Math.sin(time / 180 + gift.x) * 0.06;
+          const size = 36 * pulse;
+          ctx.drawImage(gift.image, gift.x - size / 2, gift.y - size / 2, size, size);
+        }
+
+        for (const hazard of hazards) {
+          if (!hazard.alive) continue;
+          if (enemyImage.complete && enemyImage.naturalWidth > 0) {
+            ctx.save();
+            ctx.translate(hazard.x + 17, 0);
+            ctx.scale(-hazard.dir, 1);
+            ctx.drawImage(enemyImage, -20, hazard.y - 5, 40, 40);
+            ctx.restore();
+          }
+        }
+
+        drawCabin();
+        if (player.invulnerable <= 0 || Math.floor(time / 90) % 2 === 0) drawPlayer(time);
+        ctx.restore();
+      }
+
+      function drawPlatformSprite(image, x, y, width, height = width) {
+        if (image.complete && image.naturalWidth > 0) {
+          ctx.drawImage(image, x, y, width, height);
+        }
+      }
+
+      function drawGroundCap(image, x, y, size, crop) {
+        if (image.complete && image.naturalWidth > 0) {
+          ctx.drawImage(
+            image,
+            crop.x * image.naturalWidth,
+            0,
+            crop.width * image.naturalWidth,
+            image.naturalHeight,
+            x,
+            y,
+            size,
+            size
+          );
+        }
+      }
+
+      function drawPlatformFeature(platform, time) {
+        if (platform.ground || platform.type === "normal") return;
+        const center = platform.x + platform.w / 2;
+        ctx.save();
+        if (platform.type === "moving") {
+          ctx.strokeStyle = "#f5ffff";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(center - 12, platform.y - 7);
+          ctx.lineTo(center + 12, platform.y - 7);
+          ctx.moveTo(center - 12, platform.y - 7);
+          ctx.lineTo(center - 7, platform.y - 11);
+          ctx.moveTo(center - 12, platform.y - 7);
+          ctx.lineTo(center - 7, platform.y - 3);
+          ctx.moveTo(center + 12, platform.y - 7);
+          ctx.lineTo(center + 7, platform.y - 11);
+          ctx.moveTo(center + 12, platform.y - 7);
+          ctx.lineTo(center + 7, platform.y - 3);
+          ctx.stroke();
+        } else if (platform.type === "spring") {
+          ctx.strokeStyle = "#d33e3e";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(center - 11, platform.y + 12);
+          ctx.lineTo(center - 6, platform.y + 3);
+          ctx.lineTo(center, platform.y + 12);
+          ctx.lineTo(center + 6, platform.y + 3);
+          ctx.lineTo(center + 11, platform.y + 12);
+          ctx.stroke();
+          ctx.fillStyle = "#ffd45e";
+          ctx.fillRect(center - 14, platform.y + 13, 28, 3);
+        } else if (platform.type === "crumble") {
+          if (platform.timer > 0 && platform.timer < 16 && Math.floor(time / 80) % 2 === 0) {
+            ctx.globalAlpha = 0.35;
+          }
+          ctx.strokeStyle = "#553e37";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(center - 15, platform.y + 2);
+          ctx.lineTo(center - 5, platform.y + 8);
+          ctx.lineTo(center - 9, platform.y + 13);
+          ctx.lineTo(center + 1, platform.y + 10);
+          ctx.lineTo(center + 7, platform.y + 16);
+          ctx.lineTo(center + 12, platform.y + 8);
+          ctx.stroke();
+        } else if (platform.type === "ice") {
+          ctx.globalAlpha = 0.65;
+          ctx.fillStyle = "#a7efff";
+          ctx.fillRect(platform.x + 5, platform.y + 1, platform.w - 10, 5);
+        }
+        ctx.restore();
+      }
+
+      function drawPlayer(time) {
+        const x = player.x;
+        const y = player.y;
+        const sprite = !player.grounded
+          ? playerSprites.jump[Math.floor(time / 180) % playerSprites.jump.length]
+          : Math.abs(player.vx) > 0.2
+            ? playerSprites.walk[Math.floor(time / 130) % playerSprites.walk.length]
+            : playerSprites.idle;
+        if (sprite.complete && sprite.naturalWidth > 0) {
+          const size = 49;
+          const spriteX = x + (player.w - size) / 2;
+          const spriteY = y + player.h - size;
+          ctx.save();
+          if (player.facing < 0) {
+            ctx.translate(spriteX * 2 + size, 0);
+            ctx.scale(-1, 1);
+          }
+          ctx.drawImage(sprite, spriteX, spriteY, size, size);
+          ctx.restore();
+          return;
+        }
+        roundedRect(x + 4, y + 13, 22, 27, 8, "#df6557");
+        roundedRect(x + 5, y, 20, 19, 8, "#ffd5b5");
+        roundedRect(x + 3, y - 2, 24, 8, 4, "#3b6b85");
+        roundedRect(x + 5, y + 6, 20, 4, 2, "#3b6b85");
+        ctx.fillStyle = "#243b4b";
+        ctx.fillRect(x + 18, y + 8, 3, 3);
+        roundedRect(x + 1, y + 37, 13, 6, 3, "#314b5d");
+        roundedRect(x + 16, y + 37, 13, 6, 3, "#314b5d");
+        ctx.fillStyle = "#eaf7ff";
+        ctx.fillRect(x + 7, y + 22, 16, 5);
+      }
+
+      function drawCabin() {
+        const x = WORLD_WIDTH - 210;
+        ctx.fillStyle = "#9c6246";
+        ctx.fillRect(x, 373, 125, 97);
+        ctx.fillStyle = "#583f48";
+        ctx.beginPath();
+        ctx.moveTo(x - 15, 378); ctx.lineTo(x + 63, 317); ctx.lineTo(x + 140, 378);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#f4ffff";
+        ctx.beginPath();
+        ctx.moveTo(x - 18, 376); ctx.lineTo(x + 63, 312); ctx.lineTo(x + 143, 376);
+        ctx.lineTo(x + 130, 374); ctx.lineTo(x + 63, 325); ctx.lineTo(x - 5, 378);
+        ctx.fill();
+        ctx.fillStyle = "#ffd889";
+        ctx.fillRect(x + 20, 398, 26, 26);
+        ctx.fillStyle = "#533c43";
+        ctx.fillRect(x + 75, 414, 28, 56);
+        roundedRect(x + 82, 346, 20, 26, 4, "#b46e52");
+      }
+
+      function loop(time) {
+        if (state !== "playing") return;
+        const dt = time - lastTime;
+        lastTime = time;
+        update(dt);
+        drawWorld(time);
+        if (state === "playing") requestAnimationFrame(loop);
+      }
+
+      function setKey(key, pressed) {
+        if (key === "ArrowLeft" || key.toLowerCase() === "a") keys.left = pressed;
+        if (key === "ArrowRight" || key.toLowerCase() === "d") keys.right = pressed;
+        if (key === " " || key === "ArrowUp" || key.toLowerCase() === "w") setJumpState(pressed);
+      }
+
+      function setJumpState(pressed) {
+        if (pressed && !keys.jump) keys.jumpPressed = true;
+        keys.jump = pressed;
+        if (!pressed) player.jumpHoldRemaining = 0;
+      }
+
+      window.addEventListener("keydown", (event) => {
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", " "].includes(event.key)) event.preventDefault();
+        setKey(event.key, true);
+      });
+      window.addEventListener("keyup", (event) => setKey(event.key, false));
+      window.addEventListener("blur", () => {
+        keys.left = false; keys.right = false; setJumpState(false); keys.jumpPressed = false;
+      });
+      startButton.addEventListener("click", startGame);
+      document.querySelectorAll("[data-key]").forEach((button) => {
+        const key = button.dataset.key;
+        button.addEventListener("pointerdown", (event) => {
+          event.preventDefault();
+          button.setPointerCapture(event.pointerId);
+          if (key === "jump") setJumpState(true);
+          else keys[key] = true;
+        });
+        const release = () => {
+          if (key === "jump") setJumpState(false);
+          else keys[key] = false;
+        };
+        button.addEventListener("pointerup", release);
+        button.addEventListener("pointercancel", release);
+        button.addEventListener("lostpointercapture", release);
+      });
+
+      buildLevel();
+      updateHud();
+      drawWorld(0);
+    })();
+  </script>
+</body>
+</html>
