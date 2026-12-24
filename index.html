@@ -217,6 +217,7 @@
     }
 
     .touch-controls button:active { background: #d1d4c8; }
+    .touch-controls button[data-key="crouch"] { width: 54px; }
 
     .site-footer {
       display: flex;
@@ -249,6 +250,9 @@
       .hud { inset: 6px; }
       .badge { padding: 5px 7px; font-size: .68rem; }
       .touch-controls button { width: 64px; height: 58px; }
+      .touch-controls { gap: 6px; }
+      .touch-group { gap: 6px; }
+      .touch-controls button[data-key="crouch"] { width: 48px; }
       .instructions span:last-child { flex-basis: 100%; text-align: center; }
       .site-footer { align-items: start; flex-direction: column; margin-top: 14px; }
     }
@@ -276,7 +280,7 @@
     </header>
 
     <section class="game-frame" aria-label="Jeu Le grand réveillon">
-      <canvas id="game" width="960" height="540" aria-label="Plateforme enneigée. Utilisez les flèches et espace pour jouer."></canvas>
+      <canvas id="game" width="960" height="540" aria-label="Plateforme enneigée. Utilisez les flèches pour bouger, espace pour sauter et bas ou S pour s'accroupir."></canvas>
       <div class="hud" aria-live="polite">
         <div class="hud-group">
           <span class="badge" id="gift-count">Cadeaux 0 / 28</span>
@@ -304,12 +308,14 @@
       <div class="touch-group">
         <button type="button" data-key="left" aria-label="Aller à gauche">←</button>
         <button type="button" data-key="right" aria-label="Aller à droite">→</button>
+        <button type="button" data-key="crouch" aria-label="S'accroupir">↓</button>
       </div>
       <button type="button" data-key="jump" aria-label="Sauter">↑</button>
     </div>
     <p class="instructions">
       <span><b>← →</b> ou <b>A D</b> pour bouger</span>
       <span><b>Espace</b>, <b>↑</b> ou <b>W</b> pour sauter · maintiens pour monter plus haut</span>
+      <span><b>↓</b> ou <b>S</b> pour s'accroupir</span>
       <span>Évite les trous et les lutins rapides ou sauteurs ; certaines plateformes bougent, glissent, rebondissent ou s’effondrent !</span>
       <span class="music-status" id="music-status" role="status" aria-live="polite" hidden></span>
     </p>
@@ -359,6 +365,10 @@
         jump: [
           loadPlayerSprite("you-jump%231.png"),
           loadPlayerSprite("you-jump%232.png")
+        ],
+        crouch: [
+          loadPlayerSprite("you-shift%231.png"),
+          loadPlayerSprite("you-shift%232.png")
         ]
       };
       const backgroundImage = new Image();
@@ -387,14 +397,18 @@
       const GRAVITY = 0.62;
       const JUMP_HOLD_FRAMES = 18;
       const JUMP_HOLD_STRENGTH = 0.28;
-      const keys = { left: false, right: false, jump: false, jumpPressed: false };
+      const PLAYER_STAND_HEIGHT = 42;
+      const PLAYER_CROUCH_HEIGHT = 25;
+      const PLAYER_CROUCH_TRANSITION_FRAMES = 8;
+      const keys = { left: false, right: false, jump: false, jumpPressed: false, crouch: false };
       const platforms = [];
       const groundGaps = [];
       const gifts = [];
       const hazards = [];
       const player = {
-        x: 60, y: 410, w: 30, h: 42, vx: 0, vy: 0,
-        grounded: false, standingOn: null, invulnerable: 0, jumpHoldRemaining: 0, facing: 1
+        x: 60, y: 410, w: 30, h: PLAYER_STAND_HEIGHT, vx: 0, vy: 0,
+        grounded: false, standingOn: null, invulnerable: 0, jumpHoldRemaining: 0, facing: 1,
+        crouching: false, crouchTransitionRemaining: 0
       };
       const levelLabel = document.querySelector("#level-label");
       const scenery = Array.from({ length: 60 }, (_, i) => ({
@@ -572,10 +586,14 @@
         player.grounded = false;
         player.standingOn = null;
         player.facing = 1;
+        player.crouching = false;
+        player.crouchTransitionRemaining = 0;
+        player.h = PLAYER_STAND_HEIGHT;
         keys.left = false;
         keys.right = false;
         keys.jump = false;
         keys.jumpPressed = false;
+        keys.crouch = false;
         cameraX = 0;
         collected = 0;
         buildLevel();
@@ -644,6 +662,10 @@
         player.jumpHoldRemaining = 0;
         player.grounded = false;
         player.standingOn = null;
+        player.crouching = false;
+        player.crouchTransitionRemaining = 0;
+        player.h = PLAYER_STAND_HEIGHT;
+        keys.crouch = false;
         player.facing = 1;
         player.invulnerable = 100;
       }
@@ -687,12 +709,21 @@
 
       function update(dt) {
         const step = Math.min(dt / 16.67, 2);
-        const speed = 3.8;
         updatePlatforms(step);
         if (player.grounded && player.standingOn && player.standingOn.active !== false) {
           player.x += player.standingOn.dx || 0;
           player.y += player.standingOn.dy || 0;
         }
+        player.crouchTransitionRemaining = Math.max(0, player.crouchTransitionRemaining - step);
+        const shouldCrouch = keys.crouch && player.grounded && !keys.jumpPressed;
+        if (shouldCrouch !== player.crouching) {
+          const previousHeight = player.h;
+          player.crouching = shouldCrouch;
+          player.crouchTransitionRemaining = player.crouching ? PLAYER_CROUCH_TRANSITION_FRAMES : 0;
+          player.h = player.crouching ? PLAYER_CROUCH_HEIGHT : PLAYER_STAND_HEIGHT;
+          player.y += previousHeight - player.h;
+        }
+        const speed = player.crouching ? 1.9 : 3.8;
         const previousBottom = player.y + player.h;
         const onIce = player.grounded && player.standingOn &&
           player.standingOn.active !== false && player.standingOn.type === "ice";
@@ -977,11 +1008,13 @@
       function drawPlayer(time) {
         const x = player.x;
         const y = player.y;
-        const sprite = !player.grounded
-          ? playerSprites.jump[Math.floor(time / 180) % playerSprites.jump.length]
-          : Math.abs(player.vx) > 0.2
-            ? playerSprites.walk[Math.floor(time / 130) % playerSprites.walk.length]
-            : playerSprites.idle;
+        const sprite = player.crouching
+          ? playerSprites.crouch[player.crouchTransitionRemaining > 0 ? 0 : 1]
+          : !player.grounded
+            ? playerSprites.jump[Math.floor(time / 180) % playerSprites.jump.length]
+            : Math.abs(player.vx) > 0.2
+              ? playerSprites.walk[Math.floor(time / 130) % playerSprites.walk.length]
+              : playerSprites.idle;
         if (sprite.complete && sprite.naturalWidth > 0) {
           const size = 49;
           const spriteX = x + (player.w - size) / 2;
@@ -1040,6 +1073,7 @@
       function setKey(key, pressed) {
         if (key === "ArrowLeft" || key.toLowerCase() === "a") keys.left = pressed;
         if (key === "ArrowRight" || key.toLowerCase() === "d") keys.right = pressed;
+        if (key === "ArrowDown" || key.toLowerCase() === "s") keys.crouch = pressed;
         if (key === " " || key === "ArrowUp" || key.toLowerCase() === "w") setJumpState(pressed);
       }
 
@@ -1050,12 +1084,12 @@
       }
 
       window.addEventListener("keydown", (event) => {
-        if (["ArrowLeft", "ArrowRight", "ArrowUp", " "].includes(event.key)) event.preventDefault();
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(event.key)) event.preventDefault();
         setKey(event.key, true);
       });
       window.addEventListener("keyup", (event) => setKey(event.key, false));
       window.addEventListener("blur", () => {
-        keys.left = false; keys.right = false; setJumpState(false); keys.jumpPressed = false;
+        keys.left = false; keys.right = false; keys.crouch = false; setJumpState(false); keys.jumpPressed = false;
       });
       startButton.addEventListener("click", startGame);
       document.querySelectorAll("[data-key]").forEach((button) => {
