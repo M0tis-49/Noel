@@ -832,6 +832,41 @@
 
       function loseLife(ignoreInvulnerability = false) {
         if (player.invulnerable > 0 && !ignoreInvulnerability) return;
+        if (player.boost && player.boostTimer > 0) {
+          player.boost = null;
+          player.boostTimer = 0;
+          player.invulnerable = 100;
+          if (ignoreInvulnerability) {
+            const groundSegments = platforms.filter((platform) => platform.ground);
+            const safeGround = groundSegments.reduce((nearest, ground) => {
+              const nearestX = Math.min(
+                Math.max(player.x, nearest.x + 10),
+                nearest.x + nearest.w - player.w - 10
+              );
+              const groundX = Math.min(
+                Math.max(player.x, ground.x + 10),
+                ground.x + ground.w - player.w - 10
+              );
+              return Math.abs(groundX - player.x) < Math.abs(nearestX - player.x) ? ground : nearest;
+            }, groundSegments[0]);
+            player.x = Math.min(
+              Math.max(player.x, safeGround.x + 10),
+              safeGround.x + safeGround.w - player.w - 10
+            );
+            player.y = safeGround.y - PLAYER_STAND_HEIGHT;
+            player.vx = 0;
+            player.vy = 0;
+            player.h = PLAYER_STAND_HEIGHT;
+            player.grounded = true;
+            player.standingOn = safeGround;
+            player.jumpHoldRemaining = 0;
+            player.crouching = false;
+            player.crouchTransitionRemaining = 0;
+            keys.crouch = false;
+          }
+          updateHud();
+          return;
+        }
         lives -= 1;
         player.boost = null;
         player.boostTimer = 0;
@@ -1027,6 +1062,7 @@
             player.jumpHoldRemaining = 0;
           } else if (player.boost && player.boost.id === "shield") {
             hazard.alive = false;
+            loseLife();
             player.vy = -7;
             player.grounded = false;
             player.standingOn = null;
