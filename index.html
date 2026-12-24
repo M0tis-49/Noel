@@ -467,6 +467,7 @@
       const JUMP_HOLD_STRENGTH = 0.28;
       const PLAYER_STAND_HEIGHT = 42;
       const PLAYER_CROUCH_HEIGHT = 25;
+      const PLAYER_FOOT_WIDTH = 18;
       const PLAYER_CROUCH_TRANSITION_FRAMES = 8;
       const keys = { left: false, right: false, jump: false, jumpPressed: false, crouch: false };
       const platforms = [];
@@ -833,7 +834,9 @@
 
         for (const platform of platforms) {
           if (platform.active === false) continue;
-          const overlapsX = player.x + player.w > platform.x && player.x < platform.x + platform.w;
+          const feetLeft = player.x + (player.w - PLAYER_FOOT_WIDTH) / 2;
+          const feetRight = feetLeft + PLAYER_FOOT_WIDTH;
+          const overlapsX = feetRight > platform.x && feetLeft < platform.x + platform.w;
           const wasAbove = player.y + player.h - player.vy * step <= platform.y + 2;
           if (overlapsX && wasAbove && player.y + player.h >= platform.y && player.vy >= 0) {
             player.y = platform.y - player.h;
